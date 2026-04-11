@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  InternalServerErrorException,
   Logger,
   NotFoundException,
   UnauthorizedException,
@@ -9,6 +10,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { PaymentEntity } from '../database/entities/payment.entity';
 import { ReservationEntity } from '../database/entities/reservation.entity';
+import { QueueService } from '../queue/queue.service';
 import { MidtransCallbackDto } from './dto/midtrans-callback.dto';
 import { MidtransService } from './midtrans.service';
 
@@ -29,6 +31,7 @@ export class PaymentsService {
     @InjectRepository(ReservationEntity)
     private readonly reservationsRepository: Repository<ReservationEntity>,
     private readonly midtransService: MidtransService,
+    private readonly queueService: QueueService,
   ) {}
 
   async handleMidtransCallback(payload: MidtransCallbackDto): Promise<{
@@ -44,6 +47,13 @@ export class PaymentsService {
       payload.order_id,
     );
     const targetState = this.mapMidtransState(payload);
+    let bookingJobPayload:
+      | {
+          bookingId: string;
+          userId: string;
+          slotId: string;
+        }
+      | null = null;
 
     await this.dataSource.transaction(async (entityManager) => {
       const paymentsRepository = entityManager.getRepository(PaymentEntity);
@@ -89,6 +99,17 @@ export class PaymentsService {
         targetState.bookingStatus,
       );
 
+      if (
+        targetState.paymentStatus === 'confirmed' &&
+        nextBookingStatus === 'payment_confirmed'
+      ) {
+        bookingJobPayload = {
+          bookingId: reservation.id,
+          userId: reservation.userId,
+          slotId: reservation.slotId,
+        };
+      }
+
       await paymentsRepository.update(
         { id: payment.id },
         {
@@ -114,6 +135,30 @@ export class PaymentsService {
         ].join(' '),
       );
     });
+
+    if (bookingJobPayload) {
+      try {
+        await this.queueService.enqueueBookingJob({
+          booking_id: bookingJobPayload.bookingId,
+          user_id: bookingJobPayload.userId,
+          slot_id: bookingJobPayload.slotId,
+          idempotency_key: '',
+        });
+
+        this.logger.log(
+          `enqueued booking finalization job after payment confirmation booking_id=${bookingJobPayload.bookingId}`,
+        );
+      } catch (error) {
+        this.logger.error(
+          `failed to enqueue booking finalization job booking_id=${bookingJobPayload.bookingId}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+
+        throw new InternalServerErrorException(
+          'Payment confirmed but booking finalization could not be queued',
+        );
+      }
+    }
 
     return { success: true };
   }

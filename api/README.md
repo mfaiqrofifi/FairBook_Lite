@@ -120,6 +120,7 @@ Midtrans callback behavior:
 
 - `POST /payments/midtrans-callback` is the backend payment confirmation endpoint
 - the API verifies Midtrans signature authenticity before updating internal state
-- successful callback updates payment to `confirmed` and booking to `payment_confirmed`
+- successful callback updates payment to `confirmed`, moves the booking into `payment_confirmed`, and enqueues the existing async finalization job
 - pending callback keeps the booking in `pending_payment`
 - expired or failed callback maps into internal `expired` or `failed` states
+- the Go worker is responsible for the final quota decrement and the last transition from `payment_confirmed` to `success`
