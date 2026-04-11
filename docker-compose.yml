@@ -22,6 +22,9 @@ services:
       BOOKINGS_RATE_LIMIT_MAX: ${BOOKINGS_RATE_LIMIT_MAX:-5}
       BOOKINGS_RATE_LIMIT_WINDOW_SECONDS: ${BOOKINGS_RATE_LIMIT_WINDOW_SECONDS:-60}
       BOOKINGS_QUEUE_NAME: ${BOOKINGS_QUEUE_NAME:-fairbook:bookings}
+      MIDTRANS_SERVER_KEY: ${MIDTRANS_SERVER_KEY:-}
+      MIDTRANS_CLIENT_KEY: ${MIDTRANS_CLIENT_KEY:-}
+      MIDTRANS_IS_PRODUCTION: ${MIDTRANS_IS_PRODUCTION:-false}
     ports:
       - "${API_PORT:-3000}:3000"
     depends_on:
@@ -69,7 +72,8 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/migrations/001_initial_schema.sql:/docker-entrypoint-initdb.d/001_initial_schema.sql:ro
-      - ./db/seeds/001_seed_slots.sql:/docker-entrypoint-initdb.d/002_seed_slots.sql:ro
+      - ./db/migrations/002_payment_aware_bookings.sql:/docker-entrypoint-initdb.d/002_payment_aware_bookings.sql:ro
+      - ./db/seeds/001_seed_slots.sql:/docker-entrypoint-initdb.d/003_seed_slots.sql:ro
     healthcheck:
       test:
         [

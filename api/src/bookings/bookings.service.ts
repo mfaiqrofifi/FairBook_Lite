@@ -14,14 +14,17 @@ import { IdempotencyKeyEntity } from '../database/entities/idempotency-key.entit
 import { PaymentEntity } from '../database/entities/payment.entity';
 import { ReservationEntity } from '../database/entities/reservation.entity';
 import { SlotEntity } from '../database/entities/slot.entity';
+import { MidtransService } from '../payments/midtrans.service';
 import { RedisService } from '../redis/redis.service';
-import { BookingResponseDto } from './dto/booking-response.dto';
+import {
+  BookingPaymentResponseDto,
+  BookingResponseDto,
+} from './dto/booking-response.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 
 const BOOKINGS_RATE_LIMIT_KEY_PREFIX = 'fairbook:rate_limit:bookings';
-const DEFAULT_PAYMENT_PROVIDER = 'mock_gateway';
+const DEFAULT_PAYMENT_PROVIDER = 'midtrans_snap';
 const DEFAULT_PAYMENT_AMOUNT = 10000;
-const DEFAULT_PAYMENT_EXPIRY_MINUTES = 15;
 
 @Injectable()
 export class BookingsService {
@@ -40,6 +43,7 @@ export class BookingsService {
     @InjectRepository(SlotEntity)
     private readonly slotsRepository: Repository<SlotEntity>,
     private readonly configService: ConfigService,
+    private readonly midtransService: MidtransService,
     private readonly redisService: RedisService,
   ) {
     this.bookingsRateLimitMax = this.parsePositiveNumber(
@@ -57,7 +61,7 @@ export class BookingsService {
   ): Promise<BookingResponseDto> {
     const slotId = this.normalizeSlotId(createBookingDto.slot_id);
     let createdReservationId: string | null = null;
-    await this.ensureSlotExists(slotId);
+    const slot = await this.ensureSlotExists(slotId);
 
     const existingIdempotencyKey = await this.findExistingIdempotencyKey(
       createBookingDto.idempotency_key,
@@ -78,7 +82,7 @@ export class BookingsService {
     }
 
     try {
-      const reservation = await this.dataSource.transaction(
+      const { reservation, payment } = await this.dataSource.transaction(
         async (entityManager) => {
           const reservationsRepository =
             entityManager.getRepository(ReservationEntity);
@@ -92,25 +96,44 @@ export class BookingsService {
 
           const savedReservation = await reservationsRepository.save(reservation);
 
-          const expiredAt = this.buildPaymentExpiryDate();
           const payment = paymentsRepository.create({
             bookingId: savedReservation.id,
             provider: DEFAULT_PAYMENT_PROVIDER,
             externalTransactionId: null,
             amount: String(DEFAULT_PAYMENT_AMOUNT),
             status: 'pending',
-            paymentUrl: this.buildPaymentUrl(savedReservation.id),
-            expiredAt,
+            paymentUrl: null,
+            expiredAt: null,
           });
 
-          await paymentsRepository.save(payment);
+          const savedPayment = await paymentsRepository.save(payment);
 
-          return savedReservation;
+          return {
+            reservation: savedReservation,
+            payment: savedPayment,
+          };
         },
       );
 
-      const bookingResponse = this.toBookingResponse(reservation);
-      createdReservationId = bookingResponse.id;
+      createdReservationId = reservation.id;
+
+      const midtransTransaction =
+        await this.midtransService.createSnapTransaction({
+          bookingId: reservation.id,
+          userId: createBookingDto.user_id,
+          slotId,
+          slotName: slot.name,
+          amount: DEFAULT_PAYMENT_AMOUNT,
+        });
+
+      const savedPayment = await this.updatePaymentWithMidtransTransaction(
+        payment.id,
+        midtransTransaction.transactionToken,
+        midtransTransaction.redirectUrl,
+        midtransTransaction.expiresAt,
+      );
+
+      const bookingResponse = this.toBookingResponse(reservation, savedPayment);
 
       await this.idempotencyKeysRepository.update(
         { key: createBookingDto.idempotency_key },
@@ -122,6 +145,7 @@ export class BookingsService {
             slot_id: bookingResponse.slot_id,
             status: bookingResponse.status,
             created_at: bookingResponse.created_at,
+            payment: bookingResponse.payment,
           },
         },
       );
@@ -146,15 +170,20 @@ export class BookingsService {
     const reservationId = this.normalizeReservationId(id);
 
     try {
-      const reservation = await this.reservationsRepository.findOneBy({
-        id: reservationId,
+      const reservation = await this.reservationsRepository.findOne({
+        where: {
+          id: reservationId,
+        },
+        relations: {
+          payment: true,
+        },
       });
 
       if (!reservation) {
         throw new NotFoundException('Booking not found');
       }
 
-      return this.toBookingResponse(reservation);
+      return this.toBookingResponse(reservation, reservation.payment);
     } catch (error) {
       if (error instanceof HttpException) {
         throw error;
@@ -186,6 +215,7 @@ export class BookingsService {
 
   private toBookingResponse(
     reservation: ReservationEntity,
+    payment: PaymentEntity | null,
   ): BookingResponseDto {
     return {
       id: reservation.id,
@@ -193,15 +223,18 @@ export class BookingsService {
       slot_id: reservation.slotId,
       status: reservation.status,
       created_at: reservation.createdAt.toISOString(),
+      payment: this.toPaymentResponse(payment),
     };
   }
 
-  private async ensureSlotExists(slotId: string): Promise<void> {
+  private async ensureSlotExists(slotId: string): Promise<SlotEntity> {
     const slot = await this.slotsRepository.findOneBy({ id: slotId });
 
     if (!slot) {
       throw new NotFoundException('Slot not found');
     }
+
+    return slot;
   }
 
   private parsePositiveNumber(value: string | undefined, fallback: number): number {
@@ -287,6 +320,54 @@ export class BookingsService {
       slot_id: String(response.slot_id),
       status: String(response.status),
       created_at: String(response.created_at),
+      payment: this.toStoredPaymentResponse(response.payment),
+    };
+  }
+
+  private toPaymentResponse(
+    payment: PaymentEntity | null,
+  ): BookingPaymentResponseDto | null {
+    if (!payment) {
+      return null;
+    }
+
+    return {
+      id: payment.id,
+      provider: payment.provider,
+      amount: String(payment.amount),
+      status: payment.status,
+      payment_token: payment.externalTransactionId,
+      payment_url: payment.paymentUrl,
+      expired_at: payment.expiredAt?.toISOString() ?? null,
+    };
+  }
+
+  private toStoredPaymentResponse(
+    payment: unknown,
+  ): BookingPaymentResponseDto | null {
+    if (!payment || typeof payment !== 'object') {
+      return null;
+    }
+
+    const storedPayment = payment as Record<string, unknown>;
+
+    return {
+      id: String(storedPayment.id),
+      provider: String(storedPayment.provider),
+      amount: String(storedPayment.amount),
+      status: String(storedPayment.status),
+      payment_token:
+        storedPayment.payment_token === null
+          ? null
+          : String(storedPayment.payment_token),
+      payment_url:
+        storedPayment.payment_url === null
+          ? null
+          : String(storedPayment.payment_url),
+      expired_at:
+        storedPayment.expired_at === null
+          ? null
+          : String(storedPayment.expired_at),
     };
   }
 
@@ -294,15 +375,29 @@ export class BookingsService {
     await this.idempotencyKeysRepository.delete({ key });
   }
 
-  private buildPaymentUrl(bookingId: string): string {
-    return `https://payments.example.local/checkout/${bookingId}`;
-  }
-
-  private buildPaymentExpiryDate(): Date {
-    const expiresAt = new Date();
-    expiresAt.setMinutes(
-      expiresAt.getMinutes() + DEFAULT_PAYMENT_EXPIRY_MINUTES,
+  private async updatePaymentWithMidtransTransaction(
+    paymentId: string,
+    transactionToken: string,
+    redirectUrl: string,
+    expiresAt: Date,
+  ): Promise<PaymentEntity> {
+    await this.paymentsRepository.update(
+      { id: paymentId },
+      {
+        externalTransactionId: transactionToken,
+        paymentUrl: redirectUrl,
+        expiredAt: expiresAt,
+      },
     );
-    return expiresAt;
+
+    const payment = await this.paymentsRepository.findOneBy({ id: paymentId });
+
+    if (!payment) {
+      throw new InternalServerErrorException(
+        'Failed to load payment after Midtrans transaction creation',
+      );
+    }
+
+    return payment;
   }
 }

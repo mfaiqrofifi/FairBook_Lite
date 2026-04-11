@@ -41,6 +41,7 @@ The API image is built with a small multi-stage Dockerfile:
 GET /slots
 POST /book
 GET /booking/:id
+POST /payments/midtrans-callback
 ```
 
 Slots cache behavior:
@@ -60,7 +61,9 @@ Booking protection behavior:
 Payment-aware booking behavior:
 
 - `POST /book` creates a reservation with status `pending_payment`
-- the API also creates a related payment record with provider, amount, URL, and expiry
+- the API also creates a related payment record and then calls Midtrans Snap sandbox
+- the payment record stores the provider, Snap token, redirect URL, and expiry
+- the booking creation response includes the payment block so clients can immediately use the sandbox payment link
 - `GET /booking/:id` can be used to poll the reservation status
 - the Go worker is now expected to process bookings only after they reach `payment_confirmed`
 - slot quota is decremented by the worker only after payment-aware processing succeeds
@@ -98,8 +101,25 @@ Booking response example:
     "id": "1",
     "user_id": "user-123",
     "slot_id": "1",
-        "status": "pending_payment",
-        "created_at": "2026-04-11T00:00:00.000Z"
-      }
+    "status": "pending_payment",
+    "created_at": "2026-04-11T00:00:00.000Z",
+    "payment": {
+      "id": "10",
+      "provider": "midtrans_snap",
+      "amount": "10000",
+      "status": "pending",
+      "payment_token": "snap-token-123",
+      "payment_url": "https://app.sandbox.midtrans.com/snap/v4/redirection/mock",
+      "expired_at": "2026-04-11T00:15:00.000Z"
+    }
+  }
 }
 ```
+
+Midtrans callback behavior:
+
+- `POST /payments/midtrans-callback` is the backend payment confirmation endpoint
+- the API verifies Midtrans signature authenticity before updating internal state
+- successful callback updates payment to `confirmed` and booking to `payment_confirmed`
+- pending callback keeps the booking in `pending_payment`
+- expired or failed callback maps into internal `expired` or `failed` states
