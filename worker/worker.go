@@ -15,6 +15,7 @@ type Worker struct {
 	config Config
 	db     *pgxpool.Pool
 	redis  *redis.Client
+	email  *EmailSender
 	logger *log.Logger
 }
 
@@ -28,6 +29,7 @@ func NewWorker(
 		config: config,
 		db:     db,
 		redis:  redisClient,
+		email:  NewEmailSender(config),
 		logger: logger,
 	}
 }

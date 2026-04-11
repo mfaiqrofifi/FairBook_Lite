@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -13,6 +14,7 @@ func (w *Worker) processBooking(ctx context.Context, job BookingJob) error {
 	}
 
 	var outcome string
+	var successfulBooking *BookingSuccessEmail
 
 	err := withTransaction(ctx, w.db, func(tx pgx.Tx) error {
 		var status string
@@ -49,12 +51,13 @@ func (w *Worker) processBooking(ctx context.Context, job BookingJob) error {
 		}
 
 		var remainingQuota int
+		var slotName string
 		err = tx.QueryRow(ctx, `
-			SELECT remaining_quota
+			SELECT remaining_quota, name
 			FROM slots
 			WHERE id = $1
 			FOR UPDATE
-		`, slotID).Scan(&remainingQuota)
+		`, slotID).Scan(&remainingQuota, &slotName)
 		if err != nil {
 			if err == pgx.ErrNoRows {
 				outcome = "failed"
@@ -97,6 +100,15 @@ func (w *Worker) processBooking(ctx context.Context, job BookingJob) error {
 			return newRetryableError("failed to mark booking success: %v", err)
 		}
 
+		successfulBooking = &BookingSuccessEmail{
+			BookingID: bookingID,
+			UserID:    job.UserID,
+			SlotID:    slotID,
+			SlotName:  slotName,
+			Status:    "success",
+			Recipient: w.config.BookingConfirmationToEmail,
+		}
+
 		return nil
 	})
 	if err != nil {
@@ -107,6 +119,7 @@ func (w *Worker) processBooking(ctx context.Context, job BookingJob) error {
 	case "success":
 		w.logger.Printf("booking completed successfully: booking_id=%s", bookingID)
 		w.invalidateSlotsCache(ctx)
+		w.sendBookingSuccessEmail(ctx, successfulBooking)
 	case "failed":
 		w.logger.Printf("booking marked as failed: booking_id=%s", bookingID)
 	default:
@@ -114,6 +127,42 @@ func (w *Worker) processBooking(ctx context.Context, job BookingJob) error {
 	}
 
 	return nil
+}
+
+func (w *Worker) sendBookingSuccessEmail(
+	ctx context.Context,
+	booking *BookingSuccessEmail,
+) {
+	if booking == nil {
+		return
+	}
+
+	if !w.email.Enabled() {
+		w.logger.Printf(
+			"booking success email skipped because smtp config is incomplete: booking_id=%s",
+			booking.BookingID,
+		)
+		return
+	}
+
+	emailCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	if err := w.email.SendBookingSuccessEmail(emailCtx, *booking); err != nil {
+		w.logger.Printf(
+			"failed to send booking success email: booking_id=%s recipient=%s err=%v",
+			booking.BookingID,
+			booking.Recipient,
+			err,
+		)
+		return
+	}
+
+	w.logger.Printf(
+		"sent booking success email: booking_id=%s recipient=%s",
+		booking.BookingID,
+		booking.Recipient,
+	)
 }
 
 func (w *Worker) markBookingFailed(ctx context.Context, bookingID string, reason string) error {

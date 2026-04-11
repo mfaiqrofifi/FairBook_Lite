@@ -13,6 +13,7 @@ PostgreSQL.
 - decrement slot quota when capacity is available
 - mark the reservation as `success` or `failed`
 - periodically expire unpaid bookings whose related payment window has passed
+- send a single booking confirmation email after a reservation reaches final `success`
 - invalidate the slot list cache after a successful booking
 - release the lock after processing completes
 - retry temporary failures up to the configured retry limit
@@ -39,3 +40,9 @@ The worker image is built with a multi-stage Dockerfile:
 - `WORKER_RETRY_DELAY_SECONDS`
 - `WORKER_SLOT_LOCK_TTL_SECONDS`
 - `WORKER_PAYMENT_EXPIRY_CHECK_SECONDS`
+- `SMTP_HOST`
+- `SMTP_PORT`
+- `SMTP_USER`
+- `SMTP_PASSWORD`
+- `SMTP_FROM`
+- `BOOKING_CONFIRMATION_TO_EMAIL`
