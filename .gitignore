@@ -3,6 +3,7 @@ api/dist/
 api/coverage/
 
 worker/bin/
+worker/worker.exe
 
 .env
 .DS_Store

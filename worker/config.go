@@ -1,0 +1,83 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/joho/godotenv"
+)
+
+type Config struct {
+	PostgresHost            string
+	PostgresPort            string
+	PostgresDB              string
+	PostgresUser            string
+	PostgresPassword        string
+	RedisHost               string
+	RedisPort               string
+	RedisPassword           string
+	QueueName               string
+	SlotsCacheKey           string
+	SlotLockTTLSeconds      int
+	WorkerMaxRetryCount     int
+	WorkerRetryDelaySeconds int
+}
+
+func loadEnvFile() {
+	_ = godotenv.Load()
+	_ = godotenv.Load(filepath.Join("..", ".env"))
+}
+
+func loadConfig() Config {
+	return Config{
+		PostgresHost:            getenv("POSTGRES_HOST", "localhost"),
+		PostgresPort:            getenv("POSTGRES_PORT", "5432"),
+		PostgresDB:              getenv("POSTGRES_DB", "fairbook_lite"),
+		PostgresUser:            getenv("POSTGRES_USER", "postgres"),
+		PostgresPassword:        getenv("POSTGRES_PASSWORD", "postgres"),
+		RedisHost:               getenv("REDIS_HOST", "localhost"),
+		RedisPort:               getenv("REDIS_PORT", "6379"),
+		RedisPassword:           os.Getenv("REDIS_PASSWORD"),
+		QueueName:               getenv("BOOKINGS_QUEUE_NAME", "fairbook:bookings"),
+		SlotsCacheKey:           getenv("SLOTS_LIST_CACHE_KEY", "fairbook:slots:list"),
+		SlotLockTTLSeconds:      getenvInt("WORKER_SLOT_LOCK_TTL_SECONDS", 30),
+		WorkerMaxRetryCount:     getenvInt("WORKER_MAX_RETRY_COUNT", 3),
+		WorkerRetryDelaySeconds: getenvInt("WORKER_RETRY_DELAY_SECONDS", 2),
+	}
+}
+
+func (c Config) PostgresURL() string {
+	return fmt.Sprintf(
+		"postgres://%s:%s@%s:%s/%s",
+		c.PostgresUser,
+		c.PostgresPassword,
+		c.PostgresHost,
+		c.PostgresPort,
+		c.PostgresDB,
+	)
+}
+
+func getenv(key string, fallback string) string {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+
+	return value
+}
+
+func getenvInt(key string, fallback int) int {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+
+	parsedValue, err := strconv.Atoi(value)
+	if err != nil || parsedValue <= 0 {
+		return fallback
+	}
+
+	return parsedValue
+}

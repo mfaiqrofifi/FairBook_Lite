@@ -1,0 +1,2 @@
+export const REDIS_CLIENT = Symbol('REDIS_CLIENT');
+export const DEFAULT_SLOTS_CACHE_TTL_SECONDS = 30;

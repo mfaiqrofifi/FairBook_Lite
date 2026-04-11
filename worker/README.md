@@ -1,0 +1,39 @@
+# FairBook Lite Worker
+
+This worker consumes booking jobs from Redis and finalizes bookings in
+PostgreSQL.
+
+## Responsibilities
+
+- read booking jobs from the Redis queue key `fairbook:bookings`
+- acquire a Redis lock per slot before processing
+- load the reservation by booking id
+- skip jobs for reservations that are no longer `pending`
+- move reservation status through `processing`
+- decrement slot quota when capacity is available
+- mark the reservation as `success` or `failed`
+- invalidate the slot list cache after a successful booking
+- release the lock after processing completes
+- retry temporary failures up to the configured retry limit
+
+## Run
+
+```bash
+go run .
+```
+
+The worker loads values from the root `.env` file automatically when run
+locally.
+
+## Docker
+
+The worker image is built with a multi-stage Dockerfile:
+
+- compile the Go binary in a Go builder image
+- copy the binary into a small Alpine runtime image
+
+## Retry Controls
+
+- `WORKER_MAX_RETRY_COUNT`
+- `WORKER_RETRY_DELAY_SECONDS`
+- `WORKER_SLOT_LOCK_TTL_SECONDS`

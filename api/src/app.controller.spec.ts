@@ -1,22 +1,43 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { SlotsController } from './slots/slots.controller';
+import { SlotsService } from './slots/slots.service';
 
-describe('AppController', () => {
-  let appController: AppController;
+describe('SlotsController', () => {
+  let slotsController: SlotsController;
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
-      controllers: [AppController],
-      providers: [AppService],
+      controllers: [SlotsController],
+      providers: [
+        {
+          provide: SlotsService,
+          useValue: {
+            listSlots: jest.fn().mockResolvedValue([
+              {
+                id: '1',
+                name: 'Morning Batch',
+                quota: 10,
+                remaining_quota: 10,
+              },
+            ]),
+          },
+        },
+      ],
     }).compile();
 
-    appController = app.get<AppController>(AppController);
+    slotsController = app.get<SlotsController>(SlotsController);
   });
 
-  describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
+  it('should return slots in a data wrapper', async () => {
+    await expect(slotsController.listSlots()).resolves.toEqual({
+      data: [
+        {
+          id: '1',
+          name: 'Morning Batch',
+          quota: 10,
+          remaining_quota: 10,
+        },
+      ],
     });
   });
 });
