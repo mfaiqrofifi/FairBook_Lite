@@ -13,11 +13,12 @@ The NestJS API accepts HTTP traffic and handles:
 - booking request validation
 - rate limiting
 - idempotency lookup
-- creation of pending reservations
-- enqueueing booking jobs
+- creation of `pending_payment` reservations
+- creation of payment records
 
 The API is intentionally lightweight. It does not perform final slot quota
-mutation anymore. That responsibility belongs to the worker.
+mutation anymore. That responsibility belongs to the worker after payment has
+been confirmed.
 
 ### Worker
 
@@ -40,6 +41,7 @@ PostgreSQL is the source of truth for:
 - available slots
 - reservation records
 - idempotency records
+- payment records
 
 ### Redis
 
@@ -62,11 +64,11 @@ POST /book
   |
   +--> PostgreSQL idempotency check
   |
-  +--> PostgreSQL insert reservation(status = pending)
+  +--> PostgreSQL insert reservation(status = pending_payment)
   |
-  +--> Redis LPUSH booking job
+  +--> PostgreSQL insert payment(status = pending)
   |
-  +--> return pending response
+  +--> return pending_payment response
 
 Worker
   |
@@ -76,7 +78,7 @@ Worker
   |
   +--> PostgreSQL transaction
         |
-        +--> verify reservation is pending
+        +--> verify reservation is payment_confirmed
         +--> verify slot quota
         +--> decrement slot quota on success
         +--> mark reservation success or failed
@@ -92,7 +94,6 @@ The request path does only the minimum necessary work:
 
 - validate
 - persist intent
-- enqueue
 - respond
 
 That makes the API easier to scale and keeps latency low.
@@ -101,9 +102,11 @@ That makes the API easier to scale and keeps latency low.
 
 Reservation states communicate progress clearly:
 
-- `pending`
+- `pending_payment`
+- `payment_confirmed`
 - `processing`
 - `success`
+- `expired`
 - `failed`
 
 This makes the system easier to reason about during debugging and interview
@@ -124,7 +127,7 @@ That gives a simple but strong concurrency story for a portfolio project.
 
 - `api/src/bookings/bookings.service.ts` - booking orchestration in the API
 - `api/src/slots/slots.service.ts` - slot listing and cache behavior
-- `api/src/queue/queue.service.ts` - enqueue booking job into Redis
+- `api/src/database/entities/payment.entity.ts` - payment record mapping
 - `api/src/redis/redis.service.ts` - Redis helper operations
 
 ### Worker
@@ -137,4 +140,5 @@ That gives a simple but strong concurrency story for a portfolio project.
 ### Database
 
 - `db/migrations/001_initial_schema.sql` - initial schema
+- `db/migrations/002_payment_aware_bookings.sql` - payment-aware booking schema
 - `db/seeds/001_seed_slots.sql` - starter slot data

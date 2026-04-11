@@ -8,3 +8,5 @@ worker/worker.exe
 .env
 .DS_Store
 Thumbs.db
+*.out.log
+*.err.log

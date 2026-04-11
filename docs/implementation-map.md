@@ -16,6 +16,7 @@ files where they are implemented.
 - `api/src/database/entities/slot.entity.ts` - slot table mapping
 - `api/src/database/entities/reservation.entity.ts` - reservation table mapping
 - `api/src/database/entities/idempotency-key.entity.ts` - idempotency table mapping
+- `api/src/database/entities/payment.entity.ts` - payment table mapping
 
 ### Slot listing
 
@@ -41,9 +42,9 @@ What happens there:
 - validates request body
 - applies rate limit by `user_id`
 - checks or creates idempotency record
-- creates a pending reservation
-- pushes a job into the Redis queue
-- returns a pending response
+- creates a `pending_payment` reservation
+- creates a related payment record
+- returns the booking in a payment-awaiting state
 
 ### Redis integration
 
@@ -126,12 +127,14 @@ What happens there:
 ### Schema
 
 - `db/migrations/001_initial_schema.sql`
+- `db/migrations/002_payment_aware_bookings.sql`
 
 Contains:
 
 - `slots`
 - `reservations`
 - `idempotency_keys`
+- `payments`
 - indexes and constraints
 
 ### Seed data

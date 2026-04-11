@@ -22,6 +22,9 @@ services:
       BOOKINGS_RATE_LIMIT_MAX: ${BOOKINGS_RATE_LIMIT_MAX:-5}
       BOOKINGS_RATE_LIMIT_WINDOW_SECONDS: ${BOOKINGS_RATE_LIMIT_WINDOW_SECONDS:-60}
       BOOKINGS_QUEUE_NAME: ${BOOKINGS_QUEUE_NAME:-fairbook:bookings}
+      MIDTRANS_SERVER_KEY: ${MIDTRANS_SERVER_KEY:-}
+      MIDTRANS_CLIENT_KEY: ${MIDTRANS_CLIENT_KEY:-}
+      MIDTRANS_IS_PRODUCTION: ${MIDTRANS_IS_PRODUCTION:-false}
     ports:
       - "${API_PORT:-3000}:3000"
     depends_on:
@@ -48,8 +51,15 @@ services:
       SLOTS_LIST_CACHE_KEY: ${SLOTS_LIST_CACHE_KEY:-fairbook:slots:list}
       BOOKINGS_QUEUE_NAME: ${BOOKINGS_QUEUE_NAME:-fairbook:bookings}
       WORKER_SLOT_LOCK_TTL_SECONDS: ${WORKER_SLOT_LOCK_TTL_SECONDS:-30}
+      WORKER_PAYMENT_EXPIRY_CHECK_SECONDS: ${WORKER_PAYMENT_EXPIRY_CHECK_SECONDS:-30}
       WORKER_MAX_RETRY_COUNT: ${WORKER_MAX_RETRY_COUNT:-3}
       WORKER_RETRY_DELAY_SECONDS: ${WORKER_RETRY_DELAY_SECONDS:-2}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      BOOKING_CONFIRMATION_TO_EMAIL: ${BOOKING_CONFIRMATION_TO_EMAIL:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -69,7 +79,8 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/migrations/001_initial_schema.sql:/docker-entrypoint-initdb.d/001_initial_schema.sql:ro
-      - ./db/seeds/001_seed_slots.sql:/docker-entrypoint-initdb.d/002_seed_slots.sql:ro
+      - ./db/migrations/002_payment_aware_bookings.sql:/docker-entrypoint-initdb.d/002_payment_aware_bookings.sql:ro
+      - ./db/seeds/001_seed_slots.sql:/docker-entrypoint-initdb.d/003_seed_slots.sql:ro
     healthcheck:
       test:
         [

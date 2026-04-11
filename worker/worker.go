@@ -15,6 +15,7 @@ type Worker struct {
 	config Config
 	db     *pgxpool.Pool
 	redis  *redis.Client
+	email  *EmailSender
 	logger *log.Logger
 }
 
@@ -28,11 +29,14 @@ func NewWorker(
 		config: config,
 		db:     db,
 		redis:  redisClient,
+		email:  NewEmailSender(config),
 		logger: logger,
 	}
 }
 
 func (w *Worker) Run(ctx context.Context) error {
+	go w.runExpiryLoop(ctx)
+
 	for {
 		result, err := w.redis.BRPop(ctx, 0, w.config.QueueName).Result()
 		if err != nil {
