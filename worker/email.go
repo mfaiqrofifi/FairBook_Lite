@@ -43,7 +43,10 @@ func (s *EmailSender) SendBookingSuccessEmail(
 	message := gomail.NewMessage()
 	message.SetHeader("From", s.config.SMTPFrom)
 	message.SetHeader("To", email.Recipient)
-	message.SetHeader("Subject", fmt.Sprintf("FairBook Lite booking %s confirmed", email.BookingID))
+	message.SetHeader(
+		"Subject",
+		fmt.Sprintf("FairBook Lite: Booking %s confirmed for %s", email.BookingID, email.SlotName),
+	)
 	message.SetBody("text/plain", s.buildBookingSuccessBody(email))
 
 	dialer := gomail.NewDialer(
@@ -70,14 +73,26 @@ func (s *EmailSender) SendBookingSuccessEmail(
 
 func (s *EmailSender) buildBookingSuccessBody(email BookingSuccessEmail) string {
 	lines := []string{
-		"FairBook Lite booking confirmation",
+		"Hi,",
+		"",
+		"Your FairBook Lite booking has been completed successfully.",
 		"",
 		fmt.Sprintf("Booking ID: %s", email.BookingID),
 		fmt.Sprintf("User ID: %s", email.UserID),
 		fmt.Sprintf("Slot ID: %s", email.SlotID),
 		fmt.Sprintf("Slot Name: %s", email.SlotName),
 		fmt.Sprintf("Final Status: %s", email.Status),
-		"Payment: confirmed and booking finalized successfully.",
+		"Payment: confirmed",
+		"",
+		"Summary:",
+		fmt.Sprintf("- Booking reference: %s", email.BookingID),
+		fmt.Sprintf("- Reserved slot: %s (slot %s)", email.SlotName, email.SlotID),
+		"- Processing result: your booking has been finalized",
+		"",
+		"This confirmation email is sent automatically after successful payment and safe async booking finalization.",
+		"",
+		"Thanks,",
+		"FairBook Lite",
 	}
 
 	return strings.Join(lines, "\n")

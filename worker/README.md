@@ -27,6 +27,11 @@ go run .
 The worker loads values from the root `.env` file automatically when run
 locally.
 
+For the current demo phase, the recipient is a single email address from env
+because the project does not yet store a per-user email field. Set
+`BOOKING_CONFIRMATION_TO_EMAIL` to the inbox you want to use for booking
+confirmation testing.
+
 ## Docker
 
 The worker image is built with a multi-stage Dockerfile:
