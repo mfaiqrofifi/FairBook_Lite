@@ -33,6 +33,8 @@ func NewWorker(
 }
 
 func (w *Worker) Run(ctx context.Context) error {
+	go w.runExpiryLoop(ctx)
+
 	for {
 		result, err := w.redis.BRPop(ctx, 0, w.config.QueueName).Result()
 		if err != nil {
