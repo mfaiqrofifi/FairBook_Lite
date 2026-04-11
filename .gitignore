@@ -1,0 +1,9 @@
+api/node_modules/
+api/dist/
+api/coverage/
+
+worker/bin/
+
+.env
+.DS_Store
+Thumbs.db
