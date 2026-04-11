@@ -14,8 +14,9 @@ handling, and database consistency.
 
 FairBook Lite accepts booking requests for limited-capacity slots. Clients can
 list available slots, submit a booking request, and poll booking status. The
-API accepts the request quickly, stores a pending reservation, and pushes a job
-to Redis. A separate Go worker later finalizes the booking in PostgreSQL.
+API accepts the request quickly, stores a `pending_payment` reservation, and
+creates a related payment record. A separate Go worker later finalizes the
+booking in PostgreSQL only after payment has been confirmed.
 
 This design keeps the HTTP layer responsive while making the booking pipeline
 safe under concurrency.
@@ -96,7 +97,7 @@ that is easy to explain in interviews.
 ## Core Features
 
 - `GET /slots` returns slot data from PostgreSQL with Redis caching
-- `POST /book` creates a pending reservation asynchronously
+- `POST /book` creates a `pending_payment` reservation plus a payment record
 - `GET /booking/:id` allows polling booking status
 - Redis-backed rate limiting protects booking requests per `user_id`
 - PostgreSQL-backed idempotency prevents duplicate booking creation
@@ -136,6 +137,19 @@ The schema is intentionally small and interview-friendly.
 - `response`
 - `created_at`
 
+### `payments`
+
+- `id`
+- `booking_id`
+- `provider`
+- `external_transaction_id`
+- `amount`
+- `status`
+- `payment_url`
+- `expired_at`
+- `created_at`
+- `updated_at`
+
 Useful indexes are added for slot lookup, reservation lookup by user and slot,
 and unique idempotency keys.
 
@@ -168,7 +182,8 @@ Example response:
 
 ### `POST /book`
 
-Accepts a booking request and returns a pending reservation immediately.
+Accepts a booking request and returns a payment-awaiting reservation
+immediately.
 
 Example request:
 
@@ -188,7 +203,7 @@ Example response:
     "id": "15",
     "user_id": "user-123",
     "slot_id": "1",
-    "status": "pending",
+    "status": "pending_payment",
     "created_at": "2026-04-11T04:46:25.972Z"
   }
 }
@@ -218,18 +233,19 @@ Example response after worker completion:
 1. Client sends POST /book with user_id, slot_id, and idempotency_key
 2. API applies rate limiting using Redis
 3. API checks idempotency_keys in PostgreSQL
-4. API creates a reservation with status "pending"
-5. API pushes a booking job into Redis queue
-6. API returns the pending reservation immediately
-7. Worker consumes the job from Redis
-8. Worker acquires fairbook:lock:slot:<slot_id>
-9. Worker starts a database transaction
-10. Worker verifies the reservation is still pending
-11. Worker checks slot remaining_quota
-12. Worker marks reservation as success or failed
-13. Worker decrements slot remaining_quota on success
-14. Worker invalidates the slots cache
-15. Client polls GET /booking/:id to observe final status
+4. API creates a reservation with status "pending_payment"
+5. API creates a payment record with status "pending"
+6. API returns the payment-awaiting reservation immediately
+7. A later payment confirmation step will move the booking to "payment_confirmed"
+8. Worker consumes the job from Redis after payment confirmation
+9. Worker acquires fairbook:lock:slot:<slot_id>
+10. Worker starts a database transaction
+11. Worker verifies the reservation is "payment_confirmed"
+12. Worker checks slot remaining_quota
+13. Worker marks reservation as success or failed
+14. Worker decrements slot remaining_quota on success
+15. Worker invalidates the slots cache
+16. Client polls GET /booking/:id to observe final status
 ```
 
 ## Redis Usage
@@ -441,7 +457,7 @@ docker compose exec redis redis-cli TTL fairbook:slots:list
 
 ### Async Processing
 
-- `POST /book` returns `pending`
+- `POST /book` returns `pending_payment`
 - worker later changes the same booking to `success` or `failed`
 - `GET /booking/:id` shows the status transition
 

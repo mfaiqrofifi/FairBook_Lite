@@ -8,7 +8,7 @@ PostgreSQL.
 - read booking jobs from the Redis queue key `fairbook:bookings`
 - acquire a Redis lock per slot before processing
 - load the reservation by booking id
-- skip jobs for reservations that are no longer `pending`
+- skip jobs for reservations that are not yet `payment_confirmed`
 - move reservation status through `processing`
 - decrement slot quota when capacity is available
 - mark the reservation as `success` or `failed`

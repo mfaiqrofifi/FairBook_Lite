@@ -5,9 +5,11 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
+  OneToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { PaymentEntity } from './payment.entity';
 import { SlotEntity } from './slot.entity';
 
 @Entity({ name: 'reservations' })
@@ -23,7 +25,7 @@ export class ReservationEntity {
   @Column({ name: 'slot_id', type: 'bigint' })
   slotId: string;
 
-  @Column({ type: 'varchar', length: 32, default: 'pending' })
+  @Column({ type: 'varchar', length: 32, default: 'pending_payment' })
   status: string;
 
   @CreateDateColumn({
@@ -45,4 +47,7 @@ export class ReservationEntity {
   })
   @JoinColumn({ name: 'slot_id' })
   slot: SlotEntity;
+
+  @OneToOne(() => PaymentEntity, (payment) => payment.booking)
+  payment: PaymentEntity | null;
 }

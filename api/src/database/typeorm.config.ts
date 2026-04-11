@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { IdempotencyKeyEntity } from './entities/idempotency-key.entity';
+import { PaymentEntity } from './entities/payment.entity';
 import { ReservationEntity } from './entities/reservation.entity';
 import { SlotEntity } from './entities/slot.entity';
 
@@ -23,7 +24,12 @@ export function getDatabaseConfig(
     username: configService.get<string>('POSTGRES_USER', 'postgres'),
     password: configService.get<string>('POSTGRES_PASSWORD', 'postgres'),
     database: configService.get<string>('POSTGRES_DB', 'fairbook_lite'),
-    entities: [SlotEntity, ReservationEntity, IdempotencyKeyEntity],
+    entities: [
+      SlotEntity,
+      ReservationEntity,
+      IdempotencyKeyEntity,
+      PaymentEntity,
+    ],
     synchronize: false,
     autoLoadEntities: false,
     logging: false,

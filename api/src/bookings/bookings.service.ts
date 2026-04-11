@@ -11,15 +11,17 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, QueryFailedError, Repository } from 'typeorm';
 import { IdempotencyKeyEntity } from '../database/entities/idempotency-key.entity';
+import { PaymentEntity } from '../database/entities/payment.entity';
 import { ReservationEntity } from '../database/entities/reservation.entity';
 import { SlotEntity } from '../database/entities/slot.entity';
-import { BookingJobPayload } from '../queue/booking-job.payload';
-import { QueueService } from '../queue/queue.service';
 import { RedisService } from '../redis/redis.service';
 import { BookingResponseDto } from './dto/booking-response.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 
 const BOOKINGS_RATE_LIMIT_KEY_PREFIX = 'fairbook:rate_limit:bookings';
+const DEFAULT_PAYMENT_PROVIDER = 'mock_gateway';
+const DEFAULT_PAYMENT_AMOUNT = 10000;
+const DEFAULT_PAYMENT_EXPIRY_MINUTES = 15;
 
 @Injectable()
 export class BookingsService {
@@ -33,10 +35,11 @@ export class BookingsService {
     private readonly reservationsRepository: Repository<ReservationEntity>,
     @InjectRepository(IdempotencyKeyEntity)
     private readonly idempotencyKeysRepository: Repository<IdempotencyKeyEntity>,
+    @InjectRepository(PaymentEntity)
+    private readonly paymentsRepository: Repository<PaymentEntity>,
     @InjectRepository(SlotEntity)
     private readonly slotsRepository: Repository<SlotEntity>,
     private readonly configService: ConfigService,
-    private readonly queueService: QueueService,
     private readonly redisService: RedisService,
   ) {
     this.bookingsRateLimitMax = this.parsePositiveNumber(
@@ -79,27 +82,35 @@ export class BookingsService {
         async (entityManager) => {
           const reservationsRepository =
             entityManager.getRepository(ReservationEntity);
+          const paymentsRepository = entityManager.getRepository(PaymentEntity);
 
           const reservation = reservationsRepository.create({
             userId: createBookingDto.user_id,
             slotId,
-            status: 'pending',
+            status: 'pending_payment',
           });
 
-          return reservationsRepository.save(reservation);
+          const savedReservation = await reservationsRepository.save(reservation);
+
+          const expiredAt = this.buildPaymentExpiryDate();
+          const payment = paymentsRepository.create({
+            bookingId: savedReservation.id,
+            provider: DEFAULT_PAYMENT_PROVIDER,
+            externalTransactionId: null,
+            amount: String(DEFAULT_PAYMENT_AMOUNT),
+            status: 'pending',
+            paymentUrl: this.buildPaymentUrl(savedReservation.id),
+            expiredAt,
+          });
+
+          await paymentsRepository.save(payment);
+
+          return savedReservation;
         },
       );
 
       const bookingResponse = this.toBookingResponse(reservation);
       createdReservationId = bookingResponse.id;
-      const bookingJobPayload: BookingJobPayload = {
-        booking_id: bookingResponse.id,
-        user_id: bookingResponse.user_id,
-        slot_id: bookingResponse.slot_id,
-        idempotency_key: createBookingDto.idempotency_key,
-      };
-
-      await this.queueService.enqueueBookingJob(bookingJobPayload);
 
       await this.idempotencyKeysRepository.update(
         { key: createBookingDto.idempotency_key },
@@ -118,6 +129,7 @@ export class BookingsService {
       return bookingResponse;
     } catch (error) {
       if (createdReservationId) {
+        await this.paymentsRepository.delete({ bookingId: createdReservationId });
         await this.reservationsRepository.delete({ id: createdReservationId });
       }
       await this.clearIdempotencyKey(createBookingDto.idempotency_key);
@@ -280,5 +292,17 @@ export class BookingsService {
 
   private async clearIdempotencyKey(key: string): Promise<void> {
     await this.idempotencyKeysRepository.delete({ key });
+  }
+
+  private buildPaymentUrl(bookingId: string): string {
+    return `https://payments.example.local/checkout/${bookingId}`;
+  }
+
+  private buildPaymentExpiryDate(): Date {
+    const expiresAt = new Date();
+    expiresAt.setMinutes(
+      expiresAt.getMinutes() + DEFAULT_PAYMENT_EXPIRY_MINUTES,
+    );
+    return expiresAt;
   }
 }

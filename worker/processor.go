@@ -32,7 +32,7 @@ func (w *Worker) processBooking(ctx context.Context, job BookingJob) error {
 			return newRetryableError("failed to load reservation: %v", err)
 		}
 
-		if status != "pending" {
+		if status != "payment_confirmed" {
 			return newPermanentError(
 				"invalid booking state for booking_id=%s status=%s",
 				bookingID,
@@ -120,7 +120,7 @@ func (w *Worker) markBookingFailed(ctx context.Context, bookingID string, reason
 	_, err := w.db.Exec(ctx, `
 		UPDATE reservations
 		SET status = 'failed', updated_at = NOW()
-		WHERE id = $1 AND status IN ('pending', 'processing')
+		WHERE id = $1 AND status IN ('payment_confirmed', 'processing')
 	`, bookingID)
 	if err != nil {
 		return newRetryableError("failed to mark booking failed: %v", err)

@@ -57,13 +57,13 @@ Booking protection behavior:
 - A duplicate completed request with the same `idempotency_key` returns the previously stored booking response
 - A duplicate in-flight request with the same `idempotency_key` returns a conflict response
 
-Async booking behavior:
+Payment-aware booking behavior:
 
-- `POST /book` creates a reservation with status `pending`
-- the API enqueues a booking job to a Redis list queue
+- `POST /book` creates a reservation with status `pending_payment`
+- the API also creates a related payment record with provider, amount, URL, and expiry
 - `GET /booking/:id` can be used to poll the reservation status
-- the Go worker moves bookings from `pending` to `success` or `failed`
-- slot quota is decremented by the worker after successful processing
+- the Go worker is now expected to process bookings only after they reach `payment_confirmed`
+- slot quota is decremented by the worker only after payment-aware processing succeeds
 
 Example response:
 
@@ -98,8 +98,8 @@ Booking response example:
     "id": "1",
     "user_id": "user-123",
     "slot_id": "1",
-    "status": "pending",
-    "created_at": "2026-04-11T00:00:00.000Z"
-  }
+        "status": "pending_payment",
+        "created_at": "2026-04-11T00:00:00.000Z"
+      }
 }
 ```
