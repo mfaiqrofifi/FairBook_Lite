@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
 import { MidtransCallbackDto } from './dto/midtrans-callback.dto';
 import { PaymentsService } from './payments.service';
 
@@ -17,6 +17,7 @@ export class PaymentsController {
   }
 
   @Post('midtrans-callback')
+  @HttpCode(200)
   async handleMidtransCallback(
     @Body() payload: unknown,
   ): Promise<{ data: { success: true; message?: string } }> {
