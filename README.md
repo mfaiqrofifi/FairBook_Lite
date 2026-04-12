@@ -585,7 +585,9 @@ The repository also includes a recorded walkthrough of the main system flow.
 This is useful for portfolio review when you want to show the booking lifecycle
 without setting everything up live.
 
-[![Watch the FairBook Lite simulation video](docs/images/video-simulation-preview.svg)](docs/videos/Screen%20Recording%202026-04-12%20083609.mp4)
+Animated preview:
+
+![FairBook Lite simulation preview](docs/images/simulation-preview.gif)
 
 Direct file:
 
