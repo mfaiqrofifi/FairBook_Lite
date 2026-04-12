@@ -1,0 +1,25 @@
+<svg width="1200" height="675" viewBox="0 0 1200 675" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1200" height="675" rx="28" fill="#0F172A"/>
+  <rect x="32" y="32" width="1136" height="611" rx="24" fill="url(#bg)"/>
+
+  <circle cx="600" cy="320" r="82" fill="white" fill-opacity="0.18"/>
+  <circle cx="600" cy="320" r="62" fill="white"/>
+  <path d="M582 286L644 320L582 354V286Z" fill="#1D4ED8"/>
+
+  <text x="84" y="114" fill="#BFDBFE" font-size="26" font-family="Arial, sans-serif" letter-spacing="4">FAIRBOOK LITE</text>
+  <text x="84" y="192" fill="white" font-size="54" font-family="Arial, sans-serif" font-weight="700">Simulation Walkthrough</text>
+  <text x="84" y="246" fill="#E2E8F0" font-size="28" font-family="Arial, sans-serif">Click to open the recorded demo video from the repository.</text>
+
+  <rect x="84" y="486" width="468" height="86" rx="20" fill="#FFFFFF" fill-opacity="0.14"/>
+  <text x="118" y="540" fill="white" font-size="30" font-family="Arial, sans-serif" font-weight="700">Booking + Payment + Callback + Worker</text>
+
+  <text x="84" y="614" fill="#CBD5E1" font-size="22" font-family="Arial, sans-serif">Stored in docs/videos and linked from README</text>
+
+  <defs>
+    <linearGradient id="bg" x1="67" y1="57" x2="1094" y2="618" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0B1120"/>
+      <stop offset="0.55" stop-color="#1D4ED8"/>
+      <stop offset="1" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+</svg>
