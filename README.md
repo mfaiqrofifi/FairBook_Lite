@@ -1,14 +1,5 @@
 # FairBook Lite
 
-> **Portfolio overview**
->
-> A concurrency-aware booking and payment workflow designed to protect limited slot inventory against overlapping requests, duplicate payment callbacks, and retry scenarios using asynchronous processing and distributed coordination.
->
-> **Tech stack:** Go · NestJS · TypeScript · PostgreSQL · Redis · Midtrans
->
-> **Engineering focus:** Concurrency and payment consistency
-
-
 FairBook Lite is a lean backend portfolio project that demonstrates how to
 design a slot booking system that stays safe under concurrency while remaining
 small enough to explain clearly in an interview.
